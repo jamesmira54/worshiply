@@ -4,12 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, CalendarDays, Plus } from "lucide-react";
 import { api } from "@/lib/api";
-import { formatMonth } from "@/lib/lineups";
+import { formatMonth, localDate, nextUnplannedMonth } from "@/lib/lineups";
 import type { LineupSummary } from "@/types/lineup";
 
 function currentMonth() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return localDate(new Date()).slice(0, 7);
 }
 
 export function LineupList({ canEdit }: { canEdit: boolean }) {
@@ -20,15 +19,19 @@ export function LineupList({ canEdit }: { canEdit: boolean }) {
   const [revision, setRevision] = useState(0);
   const [month, setMonth] = useState("");
   const [busy, setBusy] = useState(false);
-  // The page is prerendered, so the visitor's current month is only known after mount.
-  useEffect(() => setMonth(currentMonth()), []);
   useEffect(() => {
     const controller = new AbortController();
     setError("");
     api<{ lineups: LineupSummary[] }>("/api/lineups", { signal: controller.signal })
-      .then((data) => setLineups(data.lineups))
+      .then((data) => {
+        setLineups(data.lineups);
+        const next = nextUnplannedMonth(currentMonth(), data.lineups.map((item) => item.month));
+        setMonth((chosen) => chosen || next);
+      })
       .catch((e) => {
-        if (e.name !== "AbortError") setError(e.message);
+        if (e.name === "AbortError") return;
+        setError(e.message);
+        setMonth((chosen) => chosen || currentMonth());
       });
     return () => controller.abort();
   }, [revision]);
@@ -47,6 +50,12 @@ export function LineupList({ canEdit }: { canEdit: boolean }) {
       setBusy(false);
     }
   }
+  const planned = lineups?.some((item) => item.month === month);
+  const monthPassed = month !== "" && month < currentMonth();
+  const describedBy = [monthPassed && "lineup-month-hint", createError && "lineup-create-error"]
+    .filter(Boolean)
+    .join(" ");
+  const action = month ? `${planned ? "Open" : "Plan"} ${formatMonth(month)}` : "Plan a month";
   return (
     <main className="library-page lineups-page">
       <div className="library-heading">
@@ -70,7 +79,7 @@ export function LineupList({ canEdit }: { canEdit: boolean }) {
               min="2000-01"
               max="2100-12"
               value={month}
-              aria-describedby={createError ? "lineup-create-error" : undefined}
+              aria-describedby={describedBy || undefined}
               onChange={(e) => {
                 setMonth(e.target.value);
                 setCreateError("");
@@ -78,8 +87,14 @@ export function LineupList({ canEdit }: { canEdit: boolean }) {
             />
           </label>
           <button className="button primary" disabled={busy || !month}>
-            <Plus size={17} /> {busy ? "Opening…" : "Plan this month"}
+            {planned ? <CalendarDays size={17} /> : <Plus size={17} />}{" "}
+            {busy ? "Opening…" : action}
           </button>
+          {monthPassed && (
+            <p id="lineup-month-hint" className="lineup-month-hint" role="status">
+              {formatMonth(month)} has already passed. Check the year.
+            </p>
+          )}
           {createError && (
             <p id="lineup-create-error" className="field-error" role="alert">
               {createError}

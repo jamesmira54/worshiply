@@ -2107,9 +2107,14 @@ code {
   font-weight: 600;
   background: transparent;
 }
-.lineup-create .field-error {
+.lineup-create .field-error,
+.lineup-month-hint {
   flex-basis: 100%;
   margin: 0;
+}
+.lineup-month-hint {
+  color: var(--muted);
+  font-size: 13px;
 }
 .lineup-loading,
 .slot-hint {
