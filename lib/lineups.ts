@@ -46,6 +46,16 @@ export function sundaysInMonth(month: string): string[] {
   return dates;
 }
 
+/** The first "YYYY-MM" at or after `from` that has no lineup yet. */
+export function nextUnplannedMonth(from: string, planned: string[]) {
+  let month = from;
+  while (planned.includes(month)) {
+    const [year, number] = month.split("-").map(Number);
+    month = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 7);
+  }
+  return month;
+}
+
 export type SundayTiming = "past" | "upcoming" | "future";
 
 /** Where a Sunday (YYYY-MM-DD) falls relative to today (YYYY-MM-DD). Only the

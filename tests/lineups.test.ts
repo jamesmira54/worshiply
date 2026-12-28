@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SLOTS, sundaysInMonth, formatSunday, sundayQueue, sundayTiming, localDate } from "../lib/lineups";
+import { SLOTS, sundaysInMonth, formatSunday, sundayQueue, sundayTiming, localDate, nextUnplannedMonth } from "../lib/lineups";
 import type { Lineup, LineupSong } from "../types/lineup";
 import {
   ApiError,
@@ -39,6 +39,14 @@ test("every calendar Sunday of a month is listed in order", () => {
   ]);
   assert.throws(() => sundaysInMonth("2026-13"));
   assert.equal(formatSunday("2026-10-04"), "Sunday, October 4");
+});
+
+test("the next unplanned month skips planned months and rolls into the new year", () => {
+  assert.equal(nextUnplannedMonth("2026-12", []), "2026-12");
+  assert.equal(nextUnplannedMonth("2026-10", ["2026-10"]), "2026-11");
+  assert.equal(nextUnplannedMonth("2026-12", ["2026-12", "2026-11", "2026-10", "2026-01"]), "2027-01");
+  assert.equal(nextUnplannedMonth("2026-10", ["2026-12", "2026-10"]), "2026-11");
+  assert.equal(nextUnplannedMonth("2026-12", ["2026-11"]), "2026-12");
 });
 
 test("months must be YYYY-MM between 2000 and 2100", () => {
