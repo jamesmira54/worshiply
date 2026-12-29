@@ -23,6 +23,7 @@ import { KEY_OPTIONS } from "@/components/editor/EditorToolbar";
 import { ShareMenu } from "./ShareMenu";
 import { ExportMenu } from "./export/ExportMenu";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { SongTransfer } from "./SongTransfer";
 
 type LibrarySong = Song & { canEdit: boolean };
 type Result = {
@@ -117,9 +118,12 @@ export function SongLibrary({ canEdit }: { canEdit: boolean }) {
           <p>Your chords, your arrangements, ready for the next gathering.</p>
         </div>
         {canEdit && (
-          <Link href="/songs/new" className="button primary">
-            <Plus size={19} /> New song
-          </Link>
+          <div className="library-actions">
+            <SongTransfer onImported={() => setRevision((n) => n + 1)} />
+            <Link href="/songs/new" className="button primary">
+              <Plus size={19} /> New song
+            </Link>
+          </div>
         )}
       </div>
       <div className="library-banner">

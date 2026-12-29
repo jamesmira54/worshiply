@@ -51,7 +51,16 @@ Vercel does not provide persistent local SQLite storage. The app refuses to use 
 4. Redeploy. The app creates its tables automatically in the remote database. Keep using the same database URL for subsequent deployments.
 5. Save a song, redeploy again, and verify that the song and its URL still work.
 
-Use a separate database for Preview deployments if you enable saving there. Existing local songs are not automatically copied into Turso; preserve any available `data/worshiply.db` backup before migrating. Connecting a new database does not recover records from a discarded filesystem.
+Use a separate database for Preview deployments if you enable saving there. Existing local songs are not automatically copied into Turso (see [Moving songs to another environment](#moving-songs-to-another-environment)); preserve any available `data/worshiply.db` backup before migrating. Connecting a new database does not recover records from a discarded filesystem.
+
+## Moving songs to another environment
+
+The admin can copy the whole songbook between environments (for example, local to production) with one Excel file:
+
+1. In the source environment, open the song library and choose **Export songs**. This downloads every song, whatever filters are set.
+2. In the target environment, sign in as admin, choose **Import songs**, and pick that `.xlsx` file. Review the counts, then confirm.
+
+Songs whose title and artist already exist in the target are skipped, never overwritten. If an import is interrupted, import the same file again to add the rest. Lineups, user accounts, and original dates are not included, and song links are rebuilt from titles.
 
 ## Music and documents
 
@@ -64,7 +73,7 @@ Use a separate database for Preview deployments if you enable saving there. Exis
 
 ## Verification
 
-Unit tests cover parsing and whitespace, slash/modifier transposition, unique chords, guitar/piano pitch data, export wrapping, editable DOCX structure, PDF pagination, filename sanitization, and API validation. `npm run test:api` checks the running API for persistence, slug collisions, search/filter, admin-only changes, read-only users, user management, sign-in lockout, cross-origin rejection, and cleanup. It needs the dev server running and the same `ADMIN_USERNAME` / `ADMIN_PASSWORD` in its environment.
+Unit tests cover parsing and whitespace, slash/modifier transposition, unique chords, guitar/piano pitch data, export wrapping, editable DOCX structure, PDF pagination, filename sanitization, song migration files, and API validation. `npm run test:api` checks the running API for persistence, slug collisions, search/filter, admin-only changes, read-only users, user management, sign-in lockout, cross-origin rejection, and cleanup. It needs the dev server running and the same `ADMIN_USERNAME` / `ADMIN_PASSWORD` in its environment.
 
 With the local server running, `npm run test:api` repeats the API checks using temporary QA songs and deletes only the records it creates.
 

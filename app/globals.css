@@ -290,7 +290,13 @@ code {
   color: var(--muted);
   margin-top: 12px;
 }
-.library-heading .primary {
+.library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.library-heading .library-actions .primary {
   padding: 11px 20px;
 }
 .library-banner {
@@ -1414,6 +1420,28 @@ code {
 }
 .confirm-dialog .page-actions {
   justify-content: end;
+}
+.import-summary {
+  margin: 14px 0 25px;
+  font-size: 14px;
+}
+.confirm-dialog .import-summary p {
+  margin: 0 0 10px;
+}
+.confirm-dialog .import-summary .danger-text {
+  color: #9a4f40;
+}
+.import-summary progress {
+  width: 100%;
+  margin-bottom: 8px;
+  accent-color: var(--teal);
+}
+.import-summary ul {
+  max-height: 180px;
+  overflow-y: auto;
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--muted);
 }
 @media (min-width: 1500px) {
   .editor-workspace {

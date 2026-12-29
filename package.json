@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/chords.test.ts tests/exports.test.ts tests/lineups.test.ts tests/performance.test.ts tests/youtube.test.ts tests/presenter.test.ts tests/bible.test.ts lib/server/validation.test.ts lib/server/passwords.test.ts",
+    "test": "tsx --test tests/chords.test.ts tests/exports.test.ts tests/lineups.test.ts tests/performance.test.ts tests/youtube.test.ts tests/presenter.test.ts tests/bible.test.ts tests/song-transfer.test.ts lib/server/validation.test.ts lib/server/passwords.test.ts",
     "test:api": "node tests/api.integration.mjs"
   },
   "dependencies": {
@@ -18,7 +18,9 @@
     "next": "16.3.5",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "server-only": "^0.0.1"
+    "read-excel-file": "9.3.33",
+    "server-only": "^0.0.1",
+    "write-excel-file": "4.1.24"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",

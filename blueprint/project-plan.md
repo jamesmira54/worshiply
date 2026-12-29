@@ -52,6 +52,9 @@ Next (see `build-plan.md`):
 - Bible verse presenter: look up a passage (for example "John 3:16-18") and
   project it during the sermon through the same control and audience windows,
   using a bundled public-domain translation (KJV) that works offline.
+- Song migration: the admin exports every song to one Excel (.xlsx) file and
+  imports it in another environment. Songs already there (same title and artist)
+  are skipped, never overwritten. Lineups and users are not included.
 
 ## 4. Data - What are we storing?
 
