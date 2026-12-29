@@ -2,7 +2,7 @@ import { SONG_CATEGORIES, DEFAULT_CATEGORY } from "@/types/song";
 import type { SongInput } from "@/types/song";
 import { SLOT_KEYS } from "@/types/lineup";
 import type { SlotAssignment, SlotKey } from "@/types/lineup";
-import { MONTH_PATTERN, sundaysInMonth } from "@/lib/lineups";
+import { MONTH_PATTERN, UUID_PATTERN, sundaysInMonth } from "@/lib/lineups";
 import { canonicalVideoUrl, youTubeId } from "@/lib/youtube";
 
 export class ApiError extends Error {
@@ -129,8 +129,7 @@ export function validateSong(value: unknown): SongInput {
   };
 }
 
-export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { UUID_PATTERN };
 
 export function validateMonth(value: unknown): string {
   const match = typeof value === "string" ? MONTH_PATTERN.exec(value) : null;

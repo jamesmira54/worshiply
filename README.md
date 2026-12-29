@@ -53,6 +53,23 @@ Vercel does not provide persistent local SQLite storage. The app refuses to use 
 
 Use a separate database for Preview deployments if you enable saving there. Existing local songs are not automatically copied into Turso; preserve any available `data/worshiply.db` backup before migrating. Connecting a new database does not recover records from a discarded filesystem.
 
+## Using Worshiply without internet
+
+Each device can keep a read-only copy of every song, every lineup, and the Bible. Viewing, transposing, Perform, Present, Bible lookup, and printing then work without a connection.
+
+Before the service, on every device that will be used:
+
+1. Open the live site with internet and sign in. Lineups are saved only for signed-in people.
+2. On an iPhone or iPad, use **Share, then Add to Home Screen** first and continue inside the installed app. Safari can clear copies saved in a browser tab.
+3. Choose **Offline** in the header, then **Save**, and wait for "Saved on this device".
+4. On the day, open the app once while online so the copy includes the latest changes, then turn Wi-Fi off and open a song and the lineup to confirm.
+
+The copy refreshes when the app is opened online, when the connection returns, and after an edit. A yellow bar shows when the saved copy is in use and how old it is. Signing out removes the copy. Editing, PDF and Word export, and reference videos need internet. Saving is available on HTTPS sites and on `localhost` with a production build, not in `npm run dev`.
+
+A signed-in person's copy stays on the device until that device goes online and signs out, even if the admin deletes the account. On a shared computer, sign out when finished.
+
+How it works: `lib/offline-store.ts` fills the browser caches, `public/sw.js` serves the saved app when a page cannot load, and `lib/api.ts` answers reads from the saved data when the server does not respond.
+
 ## Music and documents
 
 - Place chords immediately before lyric anchors: `[C]One line [G/B]with chords`.

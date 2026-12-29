@@ -164,6 +164,16 @@ try {
   assert.equal(response.status, 400);
   response = await send(path, "PATCH", { sunday, slot: "closing", songId: data.song.id }, admin);
   assert.equal(response.status, 200);
+  response = await send("/api/offline");
+  assert.equal(response.status, 200);
+  let copy = await response.json();
+  assert.equal(copy.lineups, null);
+  assert.ok(copy.songs.some((song) => song.slug === data.song.slug));
+  response = await send("/api/offline", "GET", undefined, user);
+  copy = await response.json();
+  response = await send(path, "GET", undefined, user);
+  assert.deepEqual(copy.lineups.find((item) => item.id === lineup.id), (await response.json()).lineup);
+  console.log("PASS: offline copy has songs for everyone and lineups only when signed in.");
   response = await send(path, "PATCH", { sunday, slot: "closing", songId: null });
   assert.equal(response.status, 401);
   response = await send(path, "PATCH", { sunday, slot: "closing", songId: null }, user);

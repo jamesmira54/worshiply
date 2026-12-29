@@ -1,16 +1,75 @@
-export async function api<T>(url: string, init?: RequestInit): Promise<T> {
+import { answerOffline } from "@/lib/offline";
+import { getOfflineState, readSnapshot, refreshSoon, setUsingCopy } from "@/lib/offline-store";
+
+const PATIENCE = 4000;
+const SHORT_PATIENCE = 1000;
+
+type Reply = { ok: boolean; data: { error?: unknown } };
+
+async function send(url: string, init?: RequestInit): Promise<Reply> {
   const response = await fetch(url, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok)
+  return { ok: response.ok, data: await response.json().catch(() => ({})) };
+}
+
+// A successful read always has a JSON body. Anything else is a dropped
+// connection or a Wi-Fi sign-in page standing in for the server.
+async function sendRead(url: string, init?: RequestInit): Promise<Reply> {
+  const response = await fetch(url, init);
+  if (response.ok) return { ok: true, data: await response.json() };
+  return { ok: false, data: await response.json().catch(() => ({})) };
+}
+
+/** Reads from the server, or from this device's saved copy when the server
+ * cannot be reached or is too slow to be useful during a service. */
+async function read(url: string, init?: RequestInit): Promise<Reply> {
+  const network = sendRead(url, init);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<null>((resolve) => {
+    const wait = getOfflineState().usingCopy ? SHORT_PATIENCE : PATIENCE;
+    timer = setTimeout(() => resolve(null), wait);
+  });
+  const reply = await Promise.race([network.catch(() => null), slow]);
+  clearTimeout(timer);
+  if (reply) {
+    setUsingCopy(false);
+    return reply;
+  }
+  init?.signal?.throwIfAborted();
+  const snapshot = await readSnapshot();
+  init?.signal?.throwIfAborted();
+  if (snapshot) {
+    setUsingCopy(true);
+    const data = answerOffline(snapshot, url);
+    if (data !== undefined) return { ok: true, data: data as Reply["data"] };
+  }
+  return network;
+}
+
+export async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const reading = !init?.method || init.method === "GET";
+  let reply: Reply;
+  try {
+    reply = await (reading ? read(url, init) : send(url, init));
+  } catch (error) {
+    // Aborts, and explanations from the saved copy, pass through unchanged.
+    if (!(error instanceof TypeError || error instanceof SyntaxError)) throw error;
     throw new Error(
-      typeof data.error === "string"
-        ? data.error
+      reading
+        ? "Could not reach Worshiply. Check your internet connection and try again."
+        : "You're offline. Connect to the internet to make changes.",
+    );
+  }
+  if (!reply.ok)
+    throw new Error(
+      typeof reply.data.error === "string"
+        ? reply.data.error
         : "Unable to complete this request. Please try again.",
     );
-  return data as T;
+  if (!reading) refreshSoon();
+  return reply.data as T;
 }
 
 export async function shareSong(slug: string, title: string, native = false) {

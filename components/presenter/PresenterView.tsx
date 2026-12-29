@@ -24,10 +24,7 @@ type Audience = { win: Window; root: HTMLElement };
 const MIN_FONT_PX = 12;
 
 // Styles for the projector window. The slide's font-size is set by auto-fit.
-function audienceStyles(origin: string) {
-  return `
-@font-face { font-family: "Noto Sans"; src: url("${origin}/fonts/NotoSans-Regular.ttf") format("truetype"); font-weight: 400; }
-@font-face { font-family: "Noto Sans"; src: url("${origin}/fonts/NotoSans-Bold.ttf") format("truetype"); font-weight: 600 900; }
+const AUDIENCE_STYLES = `
 html, body { margin: 0; height: 100%; background: #000; color: #fff; }
 body { font-family: "Noto Sans", Arial, sans-serif; overflow: hidden; }
 .audience { box-sizing: border-box; height: 100vh; padding: 5vh 6vw; display: flex; align-items: center; justify-content: center; text-align: center; }
@@ -37,6 +34,20 @@ body { font-family: "Noto Sans", Arial, sans-serif; overflow: hidden; }
 .slide-face.title p + p { margin-top: 0.3em; font-size: calc(5em / 7); font-weight: 400; opacity: 0.75; }
 .slide-face p.slide-caption { margin-top: 0.8em; font-size: 0.55em; font-weight: 400; opacity: 0.75; }
 `;
+
+// A blank pop-up is outside the service worker, so it cannot load fonts by URL
+// without internet. This window fetches them and hands the bytes over.
+async function loadAudienceFonts(win: Window) {
+  const { FontFace } = win as Window & typeof globalThis;
+  const files = { "NotoSans-Regular": "400", "NotoSans-Bold": "600 900" };
+  await Promise.all(
+    Object.entries(files).map(async ([file, weight]) => {
+      const response = await fetch(`/fonts/${file}.ttf`);
+      if (!response.ok) return;
+      const face = new FontFace("Noto Sans", await response.arrayBuffer(), { weight });
+      win.document.fonts.add(await face.load());
+    }),
+  );
 }
 
 function SlideFace({ slide }: { slide: Slide }) {
@@ -162,9 +173,11 @@ export function PresenterView({
     const gone = () => setAudience(null);
     const refit = () => fit.current();
     let open = true;
-    void doc.fonts?.ready.then(() => {
-      if (open) refit();
-    });
+    void loadAudienceFonts(win)
+      .catch(() => {})
+      .then(() => {
+        if (open) refit();
+      });
     win.addEventListener("resize", refit);
     win.addEventListener("keydown", onKey);
     win.addEventListener("dblclick", onDoubleClick);
@@ -203,7 +216,7 @@ export function PresenterView({
     doc.documentElement.lang = "en";
     doc.title = "Worshiply";
     const style = doc.createElement("style");
-    style.textContent = audienceStyles(window.location.origin);
+    style.textContent = AUDIENCE_STYLES;
     doc.head.replaceChildren(style);
     const root = doc.createElement("div");
     root.className = "audience";

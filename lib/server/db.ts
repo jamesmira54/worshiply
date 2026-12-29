@@ -1,10 +1,11 @@
 import "server-only";
-import { createClient, type Client } from "@libsql/client";
+import { createClient, type Client, type Row } from "@libsql/client";
 import { mkdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { DEFAULT_CATEGORY } from "@/types/song";
 import type { Song, SongInput } from "@/types/song";
 import type { Lineup, LineupSummary, SlotKey, SlotValue } from "@/types/lineup";
+import type { OfflineSnapshot } from "@/lib/offline";
 import { SLOTS, sundaysInMonth } from "@/lib/lineups";
 import { ApiError, validateSlotAssignment } from "./validation";
 import { hashPassword, validatePassword, validateUsername, verifyPassword } from "./passwords";
@@ -107,6 +108,9 @@ async function syncAdmin(client: Client) {
   );
 }
 
+const toSong = (data: unknown) =>
+  ({ category: DEFAULT_CATEGORY, referenceVideo: "", ...JSON.parse(String(data)) }) as Song;
+
 export async function listSongs(
   options: { search: string; key: string; category: string; sort: string; page: number },
   canEdit: boolean,
@@ -145,7 +149,7 @@ export async function listSongs(
   );
   return {
     songs: rows.rows.map((row) => ({
-      ...{ category: DEFAULT_CATEGORY, referenceVideo: "", ...JSON.parse(String(row.data)) } as Song,
+      ...toSong(row.data),
       canEdit,
     })),
     total: Number(count.rows[0].total),
@@ -163,7 +167,7 @@ export async function findSong(slug: string, canEdit: boolean) {
   const row = result.rows[0];
   if (!row) throw new ApiError(404, "This song could not be found.");
   return {
-    song: { category: DEFAULT_CATEGORY, referenceVideo: "", ...JSON.parse(String(row.data)) } as Song,
+    song: toSong(row.data),
     canEdit,
   };
 }
@@ -308,15 +312,10 @@ async function lineupAccess(id: string) {
   };
 }
 
-export async function findLineup(
-  id: string,
-  canEdit: boolean,
-): Promise<{ lineup: Lineup; canEdit: boolean }> {
-  const { db, month, updatedAt } = await lineupAccess(id);
-  const slots = await db.execute({
-    sql: "SELECT s.sunday, s.slot, songs.data FROM lineup_slots s LEFT JOIN songs ON songs.id = s.song_id WHERE s.lineup_id = ?",
-    args: [id],
-  });
+const SLOT_SQL =
+  "SELECT s.lineup_id, s.sunday, s.slot, songs.data FROM lineup_slots s LEFT JOIN songs ON songs.id = s.song_id";
+
+function lineupSundays(month: string, slots: Row[]): Lineup["sundays"] {
   const sundays = sundaysInMonth(month).map((date) => ({
     date,
     slots: Object.fromEntries(SLOTS.map((slot) => [slot.key, null])) as Record<
@@ -324,7 +323,7 @@ export async function findLineup(
       SlotValue
     >,
   }));
-  for (const row of slots.rows) {
+  for (const row of slots) {
     const sunday = sundays.find((item) => item.date === row.sunday);
     const key = row.slot as SlotKey;
     if (!sunday || !(key in sunday.slots)) continue;
@@ -332,7 +331,7 @@ export async function findLineup(
       sunday.slots[key] = { removed: true };
       continue;
     }
-    const song = { category: DEFAULT_CATEGORY, ...JSON.parse(String(row.data)) } as Song;
+    const song = toSong(row.data);
     sunday.slots[key] = {
       id: song.id,
       slug: song.slug,
@@ -342,7 +341,52 @@ export async function findLineup(
       defaultKey: song.defaultKey,
     };
   }
-  return { lineup: { id, month, updatedAt, sundays }, canEdit };
+  return sundays;
+}
+
+export async function findLineup(
+  id: string,
+  canEdit: boolean,
+): Promise<{ lineup: Lineup; canEdit: boolean }> {
+  const { db, month, updatedAt } = await lineupAccess(id);
+  const slots = await db.execute({
+    sql: `${SLOT_SQL} WHERE s.lineup_id = ?`,
+    args: [id],
+  });
+  return {
+    lineup: { id, month, updatedAt, sundays: lineupSundays(month, slots.rows) },
+    canEdit,
+  };
+}
+
+/** Everything a device needs for a service without internet. */
+export async function offlineSnapshot(includeLineups: boolean): Promise<OfflineSnapshot> {
+  const db = await database();
+  const savedAt = new Date().toISOString();
+  const [songs, lineups, slots] = await db.batch(
+    [
+      "SELECT data FROM songs",
+      ...(includeLineups
+        ? ["SELECT id, month, updated_at FROM lineups ORDER BY month DESC", SLOT_SQL]
+        : []),
+    ],
+    "read",
+  );
+  return {
+    savedAt,
+    songs: songs.rows.map((row) => toSong(row.data)),
+    lineups: includeLineups
+      ? lineups.rows.map((row) => ({
+          id: String(row.id),
+          month: String(row.month),
+          updatedAt: String(row.updated_at),
+          sundays: lineupSundays(
+            String(row.month),
+            slots.rows.filter((slot) => slot.lineup_id === row.id),
+          ),
+        }))
+      : null,
+  };
 }
 
 export async function assignSlot(id: string, body: unknown) {

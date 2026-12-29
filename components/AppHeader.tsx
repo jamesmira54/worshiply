@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -16,6 +16,13 @@ import {
 } from "lucide-react";
 import type { Account } from "@/types/user";
 import { api } from "@/lib/api";
+import {
+  INITIAL_STATE,
+  getOfflineState,
+  removeOffline,
+  subscribeOffline,
+} from "@/lib/offline-store";
+import { OfflineControl, OfflineNotice } from "./offline/OfflineControl";
 
 export function AppHeader({
   account,
@@ -23,6 +30,11 @@ export function AppHeader({
   account: Pick<Account, "username" | "role"> | null;
 }) {
   const path = usePathname();
+  const { offlinePage } = useSyncExternalStore(
+    subscribeOffline,
+    getOfflineState,
+    () => INITIAL_STATE,
+  );
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -56,6 +68,8 @@ export function AppHeader({
     setBusy(true);
     try {
       await api("/api/auth/sign-out", { method: "POST" });
+      // Lineups are for signed-in people only, so the saved copy goes too.
+      await removeOffline();
       router.push("/songs");
       router.refresh();
     } catch (e) {
@@ -65,82 +79,92 @@ export function AppHeader({
     }
   }
   return (
-    <header ref={header} className="app-header no-print">
-      <Link href="/songs" className="brand" aria-label="Worshiply song library">
-        <span className="brand-mark">
-          <Music2 size={23} strokeWidth={1.8} />
-        </span>{" "}
-        worshiply<span className="brand-period">.</span>
-      </Link>
-      <button
-        ref={toggle}
-        className="icon-button menu-toggle"
-        aria-expanded={menuOpen}
-        aria-controls="main-menu"
-        aria-label={menuOpen ? "Close menu" : "Open menu"}
-        onClick={() => setMenuOpen(!menuOpen)}
-      >
-        {menuOpen ? <X size={22} /> : <Menu size={22} />}
-      </button>
-      {/* On wide screens this wrapper is invisible to layout (display: contents). */}
-      <div id="main-menu" className={`header-menu${menuOpen ? " open" : ""}`}>
-        <nav aria-label="Main navigation">
-          <Link
-            href="/songs"
-            className={!editor && !lineups && !users && !bible ? "active" : ""}
-          >
-            <Library size={17} /> Songs
-          </Link>
-          {admin && (
-            <Link href="/songs/new" className={editor ? "active" : ""}>
-              <PenLine size={17} /> Editor
-            </Link>
-          )}
-          {account && (
-            <Link href="/lineups" className={lineups ? "active" : ""}>
-              <CalendarDays size={17} /> Lineups
-            </Link>
-          )}
-          <Link href="/bible" className={bible ? "active" : ""}>
-            <BookOpen size={17} /> Bible
-          </Link>
-          {admin && (
-            <Link href="/users" className={users ? "active" : ""}>
-              <Users size={17} /> Users
-            </Link>
-          )}
-        </nav>
-        <span className="header-note">
-          Made for the music. <span>And the moments.</span>
-        </span>
-        <div className="header-account">
-          {account ? (
-            <>
-              <span className="header-user">{account.username}</span>
-              <button
-                className="button quiet"
-                aria-label={`Sign out ${account.username}`}
-                disabled={busy}
-                onClick={() => void signOut()}
-              >
-                <LogOut size={16} /> <span>Sign out</span>
-              </button>
-            </>
-          ) : (
+    <>
+      <header ref={header} className="app-header no-print">
+        <Link href="/songs" className="brand" aria-label="Worshiply song library">
+          <span className="brand-mark">
+            <Music2 size={23} strokeWidth={1.8} />
+          </span>{" "}
+          worshiply<span className="brand-period">.</span>
+        </Link>
+        <button
+          ref={toggle}
+          className="icon-button menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="main-menu"
+          aria-label={menuOpen ? "Close menu" : "Open menu"}
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+        </button>
+        {/* On wide screens this wrapper is invisible to layout (display: contents). */}
+        {/* The saved offline page was rendered for /offline; a new key redraws the
+            links for the URL actually showing. */}
+        <div
+          key={offlinePage ? "offline" : "online"}
+          id="main-menu"
+          className={`header-menu${menuOpen ? " open" : ""}`}
+        >
+          <nav aria-label="Main navigation">
             <Link
-              className="button quiet"
-              aria-label="Sign in"
-              href={
-                path === "/sign-in"
-                  ? "/sign-in"
-                  : `/sign-in?next=${encodeURIComponent(path)}`
-              }
+              href="/songs"
+              className={!editor && !lineups && !users && !bible ? "active" : ""}
             >
-              <LogIn size={16} /> <span>Sign in</span>
+              <Library size={17} /> Songs
             </Link>
-          )}
+            {admin && (
+              <Link href="/songs/new" className={editor ? "active" : ""}>
+                <PenLine size={17} /> Editor
+              </Link>
+            )}
+            {account && (
+              <Link href="/lineups" className={lineups ? "active" : ""}>
+                <CalendarDays size={17} /> Lineups
+              </Link>
+            )}
+            <Link href="/bible" className={bible ? "active" : ""}>
+              <BookOpen size={17} /> Bible
+            </Link>
+            {admin && (
+              <Link href="/users" className={users ? "active" : ""}>
+                <Users size={17} /> Users
+              </Link>
+            )}
+          </nav>
+          <span className="header-note">
+            Made for the music. <span>And the moments.</span>
+          </span>
+          <div className="header-account">
+            <OfflineControl />
+            {account ? (
+              <>
+                <span className="header-user">{account.username}</span>
+                <button
+                  className="button quiet"
+                  aria-label={`Sign out ${account.username}`}
+                  disabled={busy}
+                  onClick={() => void signOut()}
+                >
+                  <LogOut size={16} /> <span>Sign out</span>
+                </button>
+              </>
+            ) : (
+              <Link
+                className="button quiet"
+                aria-label="Sign in"
+                href={
+                  path === "/sign-in"
+                    ? "/sign-in"
+                    : `/sign-in?next=${encodeURIComponent(path)}`
+                }
+              >
+                <LogIn size={16} /> <span>Sign in</span>
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <OfflineNotice />
+    </>
   );
 }

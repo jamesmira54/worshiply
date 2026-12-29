@@ -52,6 +52,9 @@ Next (see `build-plan.md`):
 - Bible verse presenter: look up a passage (for example "John 3:16-18") and
   project it during the sermon through the same control and audience windows,
   using a bundled public-domain translation (KJV) that works offline.
+- Offline mode: prepare a device once, then view, perform, and present songs,
+  lineups, and Bible verses during a service without internet. The saved copy is
+  read-only and refreshes whenever the app is used online.
 
 ## 4. Data - What are we storing?
 
