@@ -1,23 +1,23 @@
 # Independent Review
 
 **Status:** passed
-**Target commit:** a5974a86707c7f352714e6ced43a3d173a9a58c4
+**Target commit:** 9225075b49019b806c1fea6c24fd532b563ffddb
 **Base commit:** 973e9c68cf6c8b18f5fb20fe6e0700c03e942a7a
 **Base ref:** origin/main
-**Spec hash:** 28e03216d945167af6eae842ba51b1b8206b7a160d39e91bfc3c2a5f68a883df
+**Spec hash:** efec6a8514be4d7c5dd226fabb607f2053cc3fced9de9dc91a390c5a5732224c
 **Prepared by:** claude
 **Builder model:** claude-opus-5-6
 **Requested reviewer:** claude
 **Requested model:** claude-opus-5-6
 **Requested execution:** automatic
-**Requested at:** 2026-12-30T04:15:10Z
+**Requested at:** 2026-12-30T08:44:19Z
 **Workflow:** regular
 **Check required:** no
 **Reviewer adapter:** claude
 **Reviewer model:** claude-opus-5-6
 **Reviewer context:** fresh subagent
 **Actual execution:** automatic
-**Reviewed at:** 2026-12-30T04:22:14Z
+**Reviewed at:** 2026-12-30T08:53:57Z
 **Scope:** current
 **Lenses:** quality, security, performance, tests
 **Verdict:** passed
@@ -25,7 +25,7 @@
 
 ## Handoff
 
-Review the active spec and the complete `973e9c6..a5974a8` delta in a fresh
+Review the active spec and the complete `973e9c6..9225075` delta in a fresh
 session or isolated subagent without the builder conversation. Run all Audit lenses from scratch.
 Run Check when required above. Do not edit product code, accept findings, or
 reuse the existing findings as the review scope.
@@ -33,27 +33,29 @@ reuse the existing findings as the review scope.
 ## Commands
 
 - `npm run typecheck`: pass
-- `npm test`: pass (75 of 75)
-- `npm run build`: pass
-- `npm run test:api`: pass, run as a temporary copy pointed at port 3450 instead of 3000, against the production build and a throwaway database
+- `npm test`: pass (83 tests, none skipped)
+- `npm run build`: pass (it rewrote `next-env.d.ts`, which was restored)
+- `npm run test:api`: pass, run as a temporary copy pointed at port 3412 instead of 3000, against a production build with a throwaway database
+- Temporary Chrome probes against the production build with a throwaway database: pass, apart from the findings below and two harness faults named under Evidence
 
 ## Evidence
 
-- Preconditions held: HEAD, merge base with origin/main, raw spec hash, and no other changed paths.
-- Reviewed the full base-to-target delta and the callers of `lib/api.ts`.
-- Chrome against the production build through a local proxy that could cut, stall, or delay requests, with throwaway databases.
-- Each F-11 to F-16 scenario was rerun and no longer occurs; details are in the ledger.
-- Also passed: browser restart, refresh, song, Perform next and exit, Present window with fonts, lineups, search, and Bible lookup with the server unreachable; cleanup of old scripts; remove and save again without a reload.
-- F-17, F-18, and F-19 were reproduced in Chrome.
+- F-17, F-18, and F-19: original scenarios repeated in Chrome and repaired; now closed.
+- F-11 to F-16: repeated in Chrome at this commit and still repaired, including two snapshot requests for an edit made while a refresh reply was held.
+- With the network cut after a browser restart: song, refresh, Perform next, Present with projector fonts, lineups, library search, and a Bible lookup worked.
+- An expired sign-in kept the saved lineups; signing out in the same tab during a stalled first save left nothing within 0.6 seconds.
+- F-20, F-21, and F-22 were each reproduced in Chrome.
+- Harness faults: two older scripts expect Bible text the page does not show by default, and one of them then stopped early on a missing button. Another script passed the Bible lookup and the remaining steps.
 
 ## Findings
 
-- F-17 [P2] open
-- F-18 [P3] open
-- F-19 [P3] open
-- F-11 to F-16 closed. F-08 to F-10 are carried over from earlier work, were not re-examined, and stay open at P3.
+- F-20 (P2, open), F-21 (P3, open), F-22 (P3, open)
+- F-17, F-18, F-19 closed
+- F-08, F-09, F-10 (P3, open) are from earlier work and were not re-examined
 
 ## Remaining risk
 
-- Not tested: iPhone, iPad, Safari, Firefox, the live site, and a remote Turso database.
-- Moving a prepared device to a different deployed build was not run; only removal of an old script was simulated.
+- iPhone, iPad, Safari, Firefox, the live site, and Turso were not tested.
+- Updating a saved copy across two real builds was not tested; only removal of old files was simulated.
+- Large libraries were not measured: every refresh downloads all songs and lineups in one reply.
+- No lint command exists, and no dependency vulnerability scan was run.

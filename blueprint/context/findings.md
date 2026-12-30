@@ -79,26 +79,50 @@
 **Suggested fix:** Delete the data cache immediately on sign-out, then take the lock and do the full removal as now. No current requirement would be lost.
 **Resolution:** Signing out deletes the caches at once, and a refresh in another tab no longer restores them. Covered by automated tests and confirmed in Chrome; re-reviewed 2026-12-30 by /audit independent at a5974a8 in Chrome: with another tab mid-refresh, both caches were gone 0.7 seconds after Sign out and did not return after the signing-out tab was closed. A separate first-save case is F-19.
 
-### F-17 [P2] fixed - On a slow connection, a song or lineup missing from the copy shows an error instead of loading
+### F-17 [P2] closed - On a slow connection, a song or lineup missing from the copy shows an error instead of loading
 
 **File:** lib/api.ts:62
 **Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
 **Why it matters:** After 4 seconds `read()` asks the saved copy. When the copy lacks the item, `answerOffline` throws and the server answer still on its way is discarded. Confirmed in Chrome with API answers taking 5 seconds: a device without a copy opened a newly added song at 5 seconds, while a device with a copy showed "This song is not in the copy saved on this device." on both tries. Likewise, a signed-in person whose copy was saved signed out got "Lineups were not saved on this device. Connect to the internet and sign in to save them." So saving a copy makes new songs and lineups harder to open on a weak connection. Reloading works once a background refresh has added the item. `read()` has no automated tests.
 **Suggested fix:** When the copy cannot answer, wait for the network and use the copy's explanation only if the network fails. Add a unit test for `read()`. No current requirement would be lost.
-**Resolution:** When the copy lacks an item, the read keeps waiting for the server, up to 30 more seconds, and uses the copy's explanation only if no answer comes. Covered by `tests/api-reads.test.ts` and confirmed in Chrome with 5-second answers for a new song and for lineups. Awaiting re-review.
+**Resolution:** When the copy lacks an item, the read keeps waiting for the server, up to 30 more seconds, and uses the copy's explanation only if no answer comes. Covered by `tests/api-reads.test.ts` and confirmed in Chrome with 5-second answers for a new song and for lineups. Re-reviewed 2026-12-30 by /audit independent at 9225075 in Chrome: with 5-second API answers a song missing from the copy opened after 5.1 seconds and lineups loaded on a device whose copy was saved signed out; the song also opened with the page itself slow. With the connection cut, the explanation still appears. Whole pages the copy lacks are a separate case, F-20.
 
-### F-18 [P3] fixed - The offline notice stays on the Users page after the server has answered
+### F-18 [P3] closed - The offline notice stays on the Users page after the server has answered
 
 **File:** lib/api.ts:61
 **Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
 **Why it matters:** `showingCopy()` runs before it is known whether the copy can answer. For `/api/users` it cannot, so `read()` returns the network answer without calling `serverReached()`. Confirmed in Chrome with a 5-second answer: the live user list was shown under "Offline: showing the copy from ... Changes need internet." Nothing on the page came from the copy and changes would work.
 **Suggested fix:** Call `showingCopy()` only when the copy supplied the answer, and `serverReached()` when a late network answer is used. This fits the same change as F-17. No current requirement would be lost.
-**Resolution:** The notice turns on only when the copy supplied the answer or the server could not be reached; a late server answer turns it off. Covered by `tests/api-reads.test.ts` and confirmed in Chrome on the Users page. Awaiting re-review.
+**Resolution:** The notice turns on only when the copy supplied the answer or the server could not be reached; a late server answer turns it off. Covered by `tests/api-reads.test.ts` and confirmed in Chrome on the Users page. Re-reviewed 2026-12-30 by /audit independent at 9225075 in Chrome: with a 5-second answer the live user list appeared with no offline notice.
 
-### F-19 [P3] fixed - Lineups can be saved after sign-out when another tab is doing its first save
+### F-19 [P3] closed - Lineups can be saved after sign-out when another tab is doing its first save
 
 **File:** lib/offline-store.ts:180
 **Found:** 2026-12-30 by /audit independent (scope: current; lens: security)
 **Why it matters:** The guard against restoring a removed copy applies only when a copy existed at the start (`wasSaved`). During a first save there is none, so the only protection is the signing-out tab's second delete, which waits for the save to finish. Confirmed in Chrome: with a first save running in one tab, signing out in a second tab and closing that tab during the wait left one lineup saved on the device although the session had ended (401). It needs two tabs, a first save in progress, and closing the tab early; otherwise the second delete removes the copy.
 **Suggested fix:** Let removal signal a running save in any tab, for example a `BroadcastChannel` message that aborts it, or have the save recheck the sign-in just before storing lineups. No current requirement would be lost.
-**Resolution:** Removing the copy now tells other tabs, which stop a save under way and delete what it wrote. Covered by `tests/offline-store.test.ts` and confirmed in Chrome with the signing-out tab closed mid-save. Awaiting re-review.
+**Resolution:** Removing the copy now tells other tabs, which stop a save under way and delete what it wrote. Covered by `tests/offline-store.test.ts` and confirmed in Chrome with the signing-out tab closed mid-save. Re-reviewed 2026-12-30 by /audit independent at 9225075 in Chrome: with a first save running in one tab, signing out in a second tab and closing it left neither cache behind, showed no error, and Save worked again. Two different save stages were tried.
+
+### F-20 [P2] fixed - On a slow connection, pages the copy lacks show "This page needs the internet" instead of loading
+
+**File:** public/sw.js:37
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The spec says anything the copy lacks keeps waiting for the server. `page()` serves the saved offline page after 4 seconds for every address, including pages `OfflineApp` cannot show: sign-in, Users, the new-song page, and the song editor. Confirmed in Chrome with the server answering in 5 seconds: without a copy, the new-song, Users, and edit pages opened in about 5.3 seconds; with a copy, all of them and `/sign-in` showed "This page needs the internet" at 4.2 seconds, and a second try did the same. So on such a connection a prepared device cannot sign in, even when the app asks for that to keep its lineups updated, and an admin cannot edit. Faster connections and the pages used during a service are not affected. F-17 repaired the same problem for data reads only.
+**Suggested fix:** In `page()`, for addresses the offline page cannot show, keep waiting for the network and use the saved page only if the network fails. Add a case to `tests/service-worker.test.ts`. No current requirement would be lost.
+**Resolution:** Pages the copy cannot show now wait up to 30 seconds for the server, and use the saved page only when it fails or does not answer. Covered by `tests/service-worker.test.ts` and confirmed in Chrome at 5 seconds for sign-in, Users, and adding and editing songs. Awaiting re-review.
+
+### F-21 [P3] fixed - On a slow connection, the song editor tells the admin "Only the admin can edit songs"
+
+**File:** components/editor/SongEditor.tsx:33
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The editor reads the song through `api()`. After 4 seconds the saved copy answers with `canEdit: false`, and the editor takes that as a refusal. Confirmed in Chrome, signed in as admin with API answers taking 5 seconds: the edit page said "This song is view-only here. Only the admin can edit songs." A notice offers a reload, but at the same speed the reload gives the same result. The reason shown is wrong; nothing is lost or overwritten.
+**Suggested fix:** Let the editor's read skip the saved copy and wait for the server, for example with an option on `api()`, or at least show an offline message when the answer came from the copy. No current requirement would be lost.
+**Resolution:** The song editor now always reads the song from the server, never from the copy. Covered by `tests/api-reads.test.ts` and confirmed in Chrome with 5-second answers. Awaiting re-review.
+
+### F-22 [P3] fixed - After Remove or sign-out in one tab, other open tabs still say "Saved offline"
+
+**File:** lib/offline-store.ts:296
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The removal message only aborts a running save. A tab that is not saving keeps its old state. Confirmed in Chrome: one second after Remove in one tab, a second tab's button still said "Saved offline" although the copy was gone. By reading, its dialog also still says songs and the Bible open without internet, until its next refresh. Someone could trust that tab when preparing a device. It needs two tabs and corrects itself at the next refresh or reload.
+**Suggested fix:** Have the message handler also call `forgetCopy()`. No current requirement would be lost.
+**Resolution:** Other tabs are told once the copy is gone and update their state. The message carries its time, so a tab that hears it late does not stop a newer save or forget a newer copy. Covered by `tests/offline-store.test.ts`; the label was confirmed in Chrome for Remove and sign-out. Awaiting re-review.

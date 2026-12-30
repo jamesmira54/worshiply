@@ -47,12 +47,14 @@ One review after all steps (`stepReview: feature`), no checkpoint commits.
   passes in Chrome and the save, refresh, and service worker logic has unit tests.
 - [x] 7. **Repair review findings F-17 to F-19.** Done when each reported scenario
   passes in Chrome and reads and sign-out during a first save have unit tests.
+- [x] 8. **Repair review findings F-20 to F-22.** Done when each reported scenario
+  passes in Chrome and has a unit test.
 
 ## Files / areas
 
 - New: `public/sw.js`, `lib/offline.ts`, `lib/offline-store.ts`, `app/offline/`,
   `app/api/offline/`, `app/manifest.ts`, `components/offline/`, `tests/offline.test.ts`
-- Changed: `lib/api.ts`, `lib/lineups.ts`, `lib/server/db.ts`, `lib/server/validation.ts`,
+- Changed: `components/editor/SongEditor.tsx`, `lib/api.ts`, `lib/lineups.ts`, `lib/server/db.ts`, `lib/server/validation.ts`,
   `components/AppHeader.tsx`, `components/presenter/PresenterView.tsx`,
   `app/songs/[slug]/page.tsx`, `app/globals.css`
 

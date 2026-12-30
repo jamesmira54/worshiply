@@ -26,13 +26,13 @@ const load = async () => ({
   ...(await import("../lib/offline-store")),
 });
 /** Reads `url` for `waited` ms of fake time, leaving the page after `leaveAt` ms if given. */
-async function read(url: string, waited: number, leaveAt?: number) {
+async function read(url: string, waited: number, leaveAt?: number, live?: boolean) {
   const leaving = new AbortController();
   const { api } = await load();
   let result: { data?: Record<string, unknown>; error?: string } = {};
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
-    void api<Record<string, unknown>>(url, { signal: leaving.signal }).then(
+    void api<Record<string, unknown>>(url, { signal: leaving.signal, live }).then(
       (data) => (result = { data }),
       (error) => (result = { error: error.message }),
     );
@@ -68,6 +68,17 @@ for (const url of ["/api/songs/new-song", "/api/lineups", "/api/users"])
     const { usingCopy, copyShown } = (await load()).getOfflineState();
     assert.deepEqual({ usingCopy, copyShown }, { usingCopy: false, copyShown: false });
   });
+
+test("the song editor's live read waits for the server even when the copy has the song", async () => {
+  server.latency = 5000;
+  (await load()).showingCopy();
+  const { data } = await read("/api/songs/saved-song", 6000, undefined, true);
+  assert.equal(data?.from, "server");
+  assert.equal((await load()).getOfflineState().usingCopy, false);
+  server.down = true;
+  const { error } = await read("/api/songs/saved-song", 200, undefined, true);
+  assert.match(error!, /Could not reach Worshiply/);
+});
 
 test("without a connection, something the copy lacks is explained at once", async () => {
   server.down = true;

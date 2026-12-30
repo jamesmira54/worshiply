@@ -33,7 +33,7 @@ async function answer(url: string) {
   const script = `/_next/static/page${url.replaceAll("/", "_")}.js`;
   return new Response(`<script src="${script}"></script><script src="/_next/static/shared.js"></script>`);
 }
-const channels = new Set<{ onmessage?: () => void }>();
+const channels = new Set<{ onmessage?: (event: { data: number }) => void }>();
 let queue: Promise<unknown> = Promise.resolve();
 const fakes = {
   window: globalThis,
@@ -54,12 +54,12 @@ const fakes = {
   addEventListener() {},
   removeEventListener() {},
   BroadcastChannel: class {
-    onmessage?: () => void;
+    onmessage?: (event: { data: number }) => void;
     constructor() {
       channels.add(this);
     }
-    postMessage() {
-      for (const other of channels) if (other !== this) other.onmessage?.();
+    postMessage(data: number) {
+      for (const other of channels) if (other !== this) other.onmessage?.({ data });
     }
     close() {
       channels.delete(this);
@@ -165,7 +165,7 @@ test("a first save stops, and leaves nothing behind, when another tab signs out"
     await settle();
     assert.ok(stores.get("worshiply-app")?.size);
     // The other tab sends its message, deletes the copy, and is closed.
-    new BroadcastChannel("worshiply-offline").postMessage("removed");
+    new BroadcastChannel("worshiply-offline").postMessage(Date.now());
     stores.clear();
     release();
     await save;
@@ -174,6 +174,47 @@ test("a first save stops, and leaves nothing behind, when another tab signs out"
     assert.equal(store.getOfflineState().progress, null);
     assert.equal(store.getOfflineState().error, "");
   } finally {
+    stop();
+  }
+});
+
+test("another tab's removal is noticed, but an old message spares a newer copy", async () => {
+  const store = await load();
+  const stop = store.startOffline();
+  const otherTab = new BroadcastChannel("worshiply-offline");
+  try {
+    await store.saveOffline();
+    // Heard late: the copy was removed and saved again since.
+    const release = holdRequest("/api/offline");
+    const refresh = store.saveOffline();
+    await settle();
+    otherTab.postMessage(Date.now() - 60000);
+    release();
+    await refresh;
+    assert.ok(await savedTitle());
+    assert.ok(store.getOfflineState().savedAt);
+    stores.clear();
+    otherTab.postMessage(Date.now());
+    await settle();
+    assert.equal(store.getOfflineState().savedAt, null);
+  } finally {
+    otherTab.close();
+    stop();
+  }
+});
+
+test("removing the copy tells other tabs once it is gone", async () => {
+  const store = await load();
+  const stop = store.startOffline();
+  const otherTab = new BroadcastChannel("worshiply-offline");
+  const savedWhenTold: boolean[] = [];
+  otherTab.onmessage = () => void savedWhenTold.push(stores.has("worshiply-app"));
+  try {
+    await store.saveOffline();
+    await store.removeOffline();
+    assert.deepEqual(savedWhenTold, [true, false]);
+  } finally {
+    otherTab.close();
     stop();
   }
 });

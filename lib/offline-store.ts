@@ -44,9 +44,11 @@ export const INITIAL_STATE: OfflineState = {
 };
 let state = INITIAL_STATE;
 let running: AbortController | null = null;
+let runStarted = 0;
 let refreshAgain = false;
-// Tells other tabs that the copy was removed, so a save under way there stops.
+// Tells other tabs when the copy was removed, so a save under way there stops.
 let removals: BroadcastChannel | undefined;
+const announceRemoval = () => removals?.postMessage(Date.now());
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -203,6 +205,7 @@ async function run(firstSave: boolean) {
   if (running) return;
   const controller = new AbortController();
   running = controller;
+  runStarted = Date.now();
   update({ progress: { done: 0, total: 0 }, error: "" });
   try {
     await exclusively(async () => {
@@ -249,10 +252,12 @@ export async function removeOffline() {
   clearTimeout(refreshTimer);
   refreshAgain = false;
   running?.abort();
-  removals?.postMessage("removed");
+  announceRemoval();
   // Now, because another tab's refresh can hold the lock for a while, and again
   // under the lock in case that refresh was already writing.
   await deleteCopy();
+  // Again now that it is gone, so other tabs stop saying it is saved.
+  announceRemoval();
   await exclusively(async () => {
     await deleteCopy();
     const registration = await navigator.serviceWorker.getRegistration("/");
@@ -293,7 +298,16 @@ export function startOffline() {
     refreshIfOld();
   })().catch(() => {});
   const channel = new BroadcastChannel("worshiply-offline");
-  channel.onmessage = () => running?.abort();
+  channel.onmessage = ({ data: removedAt }: MessageEvent<number>) => {
+    // A tab the browser had paused can hear of a removal late. It must not stop
+    // a newer save, or forget a newer copy.
+    if (runStarted <= removedAt) running?.abort();
+    void isSaved()
+      .then((saved) => {
+        if (!saved) forgetCopy();
+      })
+      .catch(() => {});
+  };
   removals = channel;
   window.addEventListener("online", onOnline);
   document.addEventListener("visibilitychange", refreshIfOld);

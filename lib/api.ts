@@ -14,6 +14,8 @@ const LAST_PATIENCE = 30000;
 // Whether the last read went unanswered; undefined before the first one.
 let unanswered: boolean | undefined;
 
+/** `live` reads wait for the server and never use the saved copy. */
+type ApiInit = RequestInit & { live?: boolean };
 type Reply = { ok: boolean; data: { error?: unknown } };
 
 async function send(url: string, init?: RequestInit): Promise<Reply> {
@@ -34,7 +36,7 @@ async function sendRead(url: string, init?: RequestInit): Promise<Reply> {
 
 /** Reads from the server, or from this device's saved copy when the server
  * cannot be reached or is too slow to be useful during a service. */
-async function read(url: string, init?: RequestInit): Promise<Reply> {
+async function read(url: string, init?: ApiInit): Promise<Reply> {
   const network = sendRead(url, init);
   // An answer counts even when it comes too late for this read.
   const settled = network.then(
@@ -44,6 +46,11 @@ async function read(url: string, init?: RequestInit): Promise<Reply> {
     },
     () => null,
   );
+  if (init?.live) {
+    const reply = await network;
+    serverReached();
+    return reply;
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<null>((resolve) => {
     const wait = (unanswered ?? getOfflineState().offlinePage) ? SHORT_PATIENCE : PATIENCE;
@@ -88,7 +95,7 @@ async function read(url: string, init?: RequestInit): Promise<Reply> {
   }
 }
 
-export async function api<T>(url: string, init?: RequestInit): Promise<T> {
+export async function api<T>(url: string, init?: ApiInit): Promise<T> {
   const reading = !init?.method || init.method === "GET";
   let reply: Reply;
   try {

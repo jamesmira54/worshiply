@@ -3,6 +3,9 @@
 const APP_CACHE = "worshiply-app";
 const PATIENCE = 4000;
 const SHORT_PATIENCE = 1000;
+const LAST_PATIENCE = 30000;
+// The addresses components/offline/OfflineApp.tsx can show from the saved copy.
+const SAVED_PAGES = /^\/(offline|bible|lineups(\/[^/]+)?|songs(\/(?!new$)[^/]+)?)?$/;
 let unreliableUntil = 0;
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -11,9 +14,9 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 const saved = (key) => caches.match(key, { cacheName: APP_CACHE, ignoreVary: true });
 
 // Resolves to undefined when the network fails or is too slow to be useful.
-async function fromNetwork(network) {
+async function fromNetwork(network, patience) {
   const unreliable = Date.now() < unreliableUntil;
-  const wait = unreliable ? SHORT_PATIENCE : PATIENCE;
+  const wait = patience ?? (unreliable ? SHORT_PATIENCE : PATIENCE);
   // An answer that comes too late for this page still restores normal patience.
   const answered = network.then(
     (response) => {
@@ -34,7 +37,9 @@ async function fromNetwork(network) {
 
 async function page(request) {
   const network = fetch(request);
-  return (await fromNetwork(network)) ?? (await saved("/offline")) ?? network;
+  // Sign-in, Users, and editing are not in the copy, so a slow answer beats none.
+  const patience = SAVED_PAGES.test(new URL(request.url).pathname) ? undefined : LAST_PATIENCE;
+  return (await fromNetwork(network, patience)) ?? (await saved("/offline")) ?? network;
 }
 
 // Next.js retries a failed in-app navigation as a full page load, which page() answers.
