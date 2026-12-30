@@ -30,3 +30,51 @@
 **Why it matters:** The hint `<span id="reference-video-hint">` is a child of the wrapping `<label className="video-field">`. When the value is invalid, the input's accessible name becomes "Reference video Use a YouTube video link, like https://youtu.be/…" and `aria-describedby` then announces the same hint again as the description. This is a minor accessibility polish issue, not a functional defect.
 **Suggested fix:** Move the hint span out of the `<label>` (directly after it, inside the same grid cell), keeping `aria-invalid` and `aria-describedby` unchanged. No current requirement would be lost.
 **Resolution:**
+
+### F-11 [P1] fixed - One failed download leaves Save stuck and disabled until the page is reloaded
+
+**File:** lib/offline-store.ts:114
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** `downloadFiles` runs six workers under `Promise.all`. When one file fails, `run()` reports the error and sets `progress: null`, but the other five workers keep downloading and each calls `update({ progress })` afterwards. Progress is then never cleared, and the dialog disables Save / Update now while `progress` is set. Confirmed in Chrome against a production build with a single HTTP 500 for one Bible file: six seconds after the error the dialog said "Could not finish saving. Check your connection and try again." with "Saving: 98%" still showing and the Save button disabled. The same code runs for automatic refreshes after a new version. A page reload recovers, but nothing says so.
+**Suggested fix:** Make the remaining workers stop, and settle, before `run()` clears progress. For example, give `downloadFiles` its own failure flag checked in the loop and before `update`, and await all workers with `Promise.allSettled` before rethrowing the first error. No current requirement would be lost.
+**Resolution:** Download workers now all finish before a failure is reported, so Save becomes usable again and a retry works. Covered by automated tests and confirmed in Chrome; awaiting re-review.
+
+### F-12 [P2] fixed - An edit made while a refresh is running never reaches the saved copy
+
+**File:** lib/offline-store.ts:155
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The spec promises an automatic refresh after an edit. `refreshSoon()` calls `run(false)` two seconds after the edit, and `run()` returns silently when another run is active. If that run read the snapshot before the edit, the edit is dropped. Confirmed in Chrome: with a slow `/api/offline` reply, a song renamed during the refresh had the new title on the server and the old one in the saved copy 14 seconds later, and only one `/api/offline` request was made. The copy still shows as freshly updated. It corrects itself at a later refresh, and it needs a refresh slower than about two seconds.
+**Suggested fix:** Remember that a refresh was requested while one was running and run once more when it finishes. No current requirement would be lost.
+**Resolution:** An edit made during a refresh now queues one more refresh. Covered by automated tests and confirmed in Chrome; awaiting re-review.
+
+### F-13 [P2] fixed - After one slow answer, a server that answers in 1 to 4 seconds is treated as offline
+
+**File:** public/sw.js:15
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The spec says to switch after 4 seconds without an answer. After one miss, `public/sw.js:15` waits only 1 second for the next 60 seconds, every further miss renews that window, and a late success never clears it. `lib/api.ts:31` applies the same 1 second while the copy is in use. Confirmed in Chrome: after one 5-second answer, a server steadily answering in 1.5 seconds gave the offline page on all four following page loads, although the same latency loaded normally beforehand. "Try again" is a reload, so using it keeps the device offline, and an admin on such a connection cannot edit. Leaving the app idle for a minute recovers.
+**Suggested fix:** Clear the short wait when the late network answer eventually arrives (in both files), and do not renew the 60-second window on a miss that used the short wait. The fast fallback on a dead connection stays.
+**Resolution:** A late answer restores the normal 4-second wait, and short-wait misses no longer extend the one-minute window. Covered by automated tests and confirmed in Chrome; awaiting re-review.
+
+### F-14 [P2] fixed - The saved-copy notice disappears while the old copy is still on screen
+
+**File:** lib/offline-store.ts:127
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The spec requires a notice, with its date, when the saved copy is in use. `saveCopy()` calls `setUsingCopy(false)` as soon as a background refresh reaches the server, and `lib/api.ts:37` does the same when any other read succeeds, but the screen keeps the data it already took from the copy. Confirmed in Chrome: a song page showing the copy lost its notice within 2 seconds of a refresh, without reloading the song. The user then sees possibly outdated, read-only content with no explanation and no "Try again" button.
+**Suggested fix:** Keep the notice until the screen is reloaded or reads again. For example, when a refresh reaches the server while the copy is showing, switch to the existing "You're back online. Reload" message instead of clearing the notice. No current requirement would be lost.
+**Resolution:** The notice changes to "You're back online" with Reload while the page may still show the copy. Covered by automated tests and confirmed in Chrome; awaiting re-review.
+
+### F-15 [P2] fixed - A page can hang on a weak connection because its own script is not in the saved copy
+
+**File:** lib/offline-store.ts:134
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** Only the scripts named by `/offline` are saved. `/songs`, song pages, `/lineups`, lineup pages, and `/bible` each name one more script that is not saved, and `public/sw.js:42` waits for it on the network without a time limit. If the page itself arrives within 4 seconds but that script stalls, there is no fallback. Confirmed in Chrome with saved copy present and scripts and API stalled: after 9 seconds a song page still said "Opening your chord sheet..." with no notice, and `/bible` showed but did not respond. A fully dead connection works correctly, and a device that already has the script in its normal browser cache is not affected.
+**Suggested fix:** When saving, also collect `pageAssets` from the pages usable offline (library, one song, lineups, one lineup, Bible) and keep them in the cleanup list. No current requirement would be lost.
+**Resolution:** The copy now includes the scripts of every page usable offline. Covered by automated tests and confirmed in Chrome; awaiting re-review.
+
+### F-16 [P3] fixed - Signing out leaves saved lineups in place while another tab is refreshing
+
+**File:** lib/offline-store.ts:187
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: security)
+**Why it matters:** `removeOffline()` can abort a refresh only in its own tab and otherwise waits for the shared lock. Confirmed in Chrome: with a second tab in a slow refresh, 5 seconds after Sign out the session was ended (401), the button was still busy, and the lineups were still saved. They were removed when the other tab finished. By the code path, closing the browser during that wait would leave the lineups on a shared computer; that last step was not tested.
+**Suggested fix:** Delete the data cache immediately on sign-out, then take the lock and do the full removal as now. No current requirement would be lost.
+**Resolution:** Signing out deletes the caches at once, and a refresh in another tab no longer restores them. Covered by automated tests and confirmed in Chrome; awaiting re-review.

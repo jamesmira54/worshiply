@@ -107,7 +107,7 @@ export function OfflineControl() {
 
 /** Says when screens show the saved copy, and offers the way back online. */
 export function OfflineNotice() {
-  const { usingCopy, offlinePage, savedAt, signInNeeded } = useOfflineState();
+  const { usingCopy, copyShown, offlinePage, savedAt, signInNeeded } = useOfflineState();
   if (usingCopy)
     return (
       <div className="offline-notice no-print" role="status">
@@ -119,10 +119,10 @@ export function OfflineNotice() {
         <button onClick={() => window.location.reload()}>Try again</button>
       </div>
     );
-  if (offlinePage)
+  if (offlinePage || copyShown)
     return (
       <div className="offline-notice no-print" role="status">
-        <span>You&apos;re back online.</span>
+        <span>You&apos;re back online. Reload to see the latest version.</span>
         <button onClick={() => window.location.reload()}>Reload</button>
       </div>
     );

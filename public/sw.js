@@ -12,14 +12,23 @@ const saved = (key) => caches.match(key, { cacheName: APP_CACHE, ignoreVary: tru
 
 // Resolves to undefined when the network fails or is too slow to be useful.
 async function fromNetwork(network) {
-  const wait = Date.now() < unreliableUntil ? SHORT_PATIENCE : PATIENCE;
+  const unreliable = Date.now() < unreliableUntil;
+  const wait = unreliable ? SHORT_PATIENCE : PATIENCE;
+  // An answer that comes too late for this page still restores normal patience.
+  const answered = network.then(
+    (response) => {
+      unreliableUntil = 0;
+      return response;
+    },
+    () => undefined,
+  );
   let timer;
   const response = await Promise.race([
-    network.catch(() => undefined),
+    answered,
     new Promise((resolve) => (timer = setTimeout(resolve, wait))),
   ]);
   clearTimeout(timer);
-  unreliableUntil = response ? 0 : Date.now() + 60000;
+  if (!response && !unreliable) unreliableUntil = Date.now() + 60000;
   return response;
 }
 

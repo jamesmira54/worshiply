@@ -42,6 +42,8 @@ One review after all steps (`stepReview: feature`), no checkpoint commits.
   and is gone after sign-out.
 - [x] 4. **Installable app.** Done when the manifest and icons are served.
 - [x] 5. **Docs.** Done when the README has a "before the service" checklist.
+- [x] 6. **Repair review findings F-11 to F-16.** Done when each reported scenario
+  passes in Chrome and the save, refresh, and service worker logic has unit tests.
 
 ## Files / areas
 
@@ -60,7 +62,8 @@ One review after all steps (`stepReview: feature`), no checkpoint commits.
 
 ## Testing
 
-- Unit tests in `tests/offline.test.ts`; the snapshot access rule in `npm run test:api`.
+- Unit tests in `tests/offline.test.ts`, `tests/offline-store.test.ts`, and
+  `tests/service-worker.test.ts`; the snapshot access rule in `npm run test:api`.
 - Chrome against a production build with the network up, cut, and stalled.
 - Not yet run: iPhone or iPad, and the live site.
 

@@ -1,8 +1,16 @@
 import { answerOffline } from "@/lib/offline";
-import { getOfflineState, readSnapshot, refreshSoon, setUsingCopy } from "@/lib/offline-store";
+import {
+  getOfflineState,
+  readSnapshot,
+  refreshSoon,
+  serverReached,
+  showingCopy,
+} from "@/lib/offline-store";
 
 const PATIENCE = 4000;
 const SHORT_PATIENCE = 1000;
+// Whether the last read went unanswered; undefined before the first one.
+let unanswered: boolean | undefined;
 
 type Reply = { ok: boolean; data: { error?: unknown } };
 
@@ -26,22 +34,31 @@ async function sendRead(url: string, init?: RequestInit): Promise<Reply> {
  * cannot be reached or is too slow to be useful during a service. */
 async function read(url: string, init?: RequestInit): Promise<Reply> {
   const network = sendRead(url, init);
+  // An answer counts even when it comes too late for this read.
+  const settled = network.then(
+    (reply) => {
+      unanswered = false;
+      return reply;
+    },
+    () => null,
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<null>((resolve) => {
-    const wait = getOfflineState().usingCopy ? SHORT_PATIENCE : PATIENCE;
+    const wait = (unanswered ?? getOfflineState().offlinePage) ? SHORT_PATIENCE : PATIENCE;
     timer = setTimeout(() => resolve(null), wait);
   });
-  const reply = await Promise.race([network.catch(() => null), slow]);
+  const reply = await Promise.race([settled, slow]);
   clearTimeout(timer);
   if (reply) {
-    setUsingCopy(false);
+    serverReached();
     return reply;
   }
   init?.signal?.throwIfAborted();
+  unanswered = true;
   const snapshot = await readSnapshot();
   init?.signal?.throwIfAborted();
   if (snapshot) {
-    setUsingCopy(true);
+    showingCopy();
     const data = answerOffline(snapshot, url);
     if (data !== undefined) return { ok: true, data: data as Reply["data"] };
   }

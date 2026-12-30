@@ -19,6 +19,7 @@ import { api } from "@/lib/api";
 import {
   INITIAL_STATE,
   getOfflineState,
+  pageChanged,
   removeOffline,
   subscribeOffline,
 } from "@/lib/offline-store";
@@ -41,7 +42,10 @@ export function AppHeader({
   const header = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   // The small-screen menu closes on navigation, Escape, or a tap outside it.
-  useEffect(() => setMenuOpen(false), [path]);
+  useEffect(() => {
+    setMenuOpen(false);
+    pageChanged();
+  }, [path]);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (event: KeyboardEvent) => {

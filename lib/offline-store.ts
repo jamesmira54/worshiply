@@ -12,6 +12,7 @@ const FIXED_FILES = [
 ];
 const REQUEST_TIMEOUT = 60000;
 const REFRESH_EVERY = 60000;
+const REFRESH_DELAY = 2000;
 
 export interface OfflineState {
   supported: boolean;
@@ -24,6 +25,8 @@ export interface OfflineState {
   signInNeeded: boolean;
   /** The network is not answering, so screens show the saved copy. */
   usingCopy: boolean;
+  /** Something on the current page came from the saved copy. */
+  copyShown: boolean;
   /** This page load came from the saved offline page. */
   offlinePage: boolean;
 }
@@ -36,10 +39,12 @@ export const INITIAL_STATE: OfflineState = {
   error: "",
   signInNeeded: false,
   usingCopy: false,
+  copyShown: false,
   offlinePage: false,
 };
 let state = INITIAL_STATE;
 let running: AbortController | null = null;
+let refreshAgain = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -75,12 +80,23 @@ export async function readSnapshot(): Promise<OfflineSnapshot | null> {
   }
 }
 
-/** Records whether the last read reached the server. */
-export function setUsingCopy(usingCopy: boolean) {
-  update({ usingCopy });
+export function showingCopy() {
+  update({ usingCopy: true, copyShown: true });
+}
+/** The server answered. What is on screen may still be the copy until a reload. */
+export function serverReached() {
+  update({ usingCopy: false });
+}
+/** A different page is showing; its own reads decide whether it uses the copy. */
+export function pageChanged() {
+  update({ copyShown: false });
 }
 export function enterOfflinePage() {
   update({ usingCopy: true, offlinePage: true });
+}
+
+function forgetCopy() {
+  update({ savedAt: null, hasLineups: false, signInNeeded: false, error: "" });
 }
 
 async function isSaved() {
@@ -111,30 +127,57 @@ async function downloadFiles(cache: Cache, files: string[], signal: AbortSignal)
   for (const file of files) if (!(await cache.match(file))) missing.push(file);
   let done = files.length - missing.length;
   update({ progress: { done, total: files.length } });
+  const failures: unknown[] = [];
   const worker = async () => {
-    for (let file = missing.pop(); file; file = missing.pop()) {
-      await cache.put(file, await download(file, signal));
-      update({ progress: { done: ++done, total: files.length } });
+    for (let file = missing.pop(); file && !failures.length; file = missing.pop()) {
+      try {
+        await cache.put(file, await download(file, signal));
+        update({ progress: { done: ++done, total: files.length } });
+      } catch (error) {
+        failures.push(error);
+      }
     }
   };
+  // Every worker finishes before a failure is reported, so none can touch the
+  // progress afterwards.
   await Promise.all(Array.from({ length: 6 }, worker));
+  if (failures.length) throw failures[0];
+}
+
+// Each page has a script of its own that /offline does not name. Without it, a
+// page that arrives over a weak connection could not start. The song and lineup
+// addresses need not exist: those pages load their data in the browser.
+async function pageScripts(signedIn: boolean, signal: AbortSignal) {
+  const pages = ["/songs", "/songs/-", "/bible", ...(signedIn ? ["/lineups", "/lineups/-"] : [])];
+  const html = await Promise.all(
+    pages.map(async (page) => (await download(page, signal)).text()),
+  );
+  return html.flatMap(pageAssets);
 }
 
 async function saveCopy(signal: AbortSignal) {
+  const wasSaved = await isSaved();
   const previous = await readSnapshot();
   const data = await download(SNAPSHOT, signal);
   const snapshot = (await data.clone().json()) as OfflineSnapshot;
-  setUsingCopy(false);
+  serverReached();
   // An expired sign-in must not quietly strip lineups from a prepared device.
   if (previous?.lineups && !snapshot.lineups) {
     update({ signInNeeded: true });
     return;
   }
   const page = await download(OFFLINE_PAGE, signal);
-  const assets = pageAssets(await page.clone().text());
+  const assets = [
+    ...new Set([
+      ...pageAssets(await page.clone().text()),
+      ...(await pageScripts(!!snapshot.lineups, signal)),
+    ]),
+  ];
   const app = await caches.open(APP_CACHE);
   await downloadFiles(app, [...assets, ...FIXED_FILES], signal);
   signal.throwIfAborted();
+  // Another tab signed out or removed the copy while this one was refreshing it.
+  if (wasSaved && !(await isSaved())) return forgetCopy();
   await navigator.serviceWorker.register("/sw.js");
   await (await caches.open(DATA_CACHE)).put(SNAPSHOT, data);
   // Written last: its presence is what marks the copy as complete.
@@ -147,7 +190,7 @@ async function saveCopy(signal: AbortSignal) {
   }
 }
 
-// The lock keeps other tabs from refreshing a copy while this one removes it.
+// The lock keeps two tabs from writing or removing the copy at the same time.
 const exclusively = <T>(task: () => Promise<T>) =>
   navigator.locks.request("worshiply-offline", task);
 
@@ -159,6 +202,7 @@ async function run(firstSave: boolean) {
   try {
     await exclusively(async () => {
       if (firstSave || (await isSaved())) await saveCopy(controller.signal);
+      else forgetCopy();
     });
   } catch (error) {
     if (!controller.signal.aborted)
@@ -169,8 +213,12 @@ async function run(firstSave: boolean) {
             : "Could not finish saving. Check your connection and try again.",
       });
   } finally {
-    if (running === controller) running = null;
+    running = null;
     update({ progress: null });
+    if (refreshAgain) {
+      refreshAgain = false;
+      refreshSoon();
+    }
   }
 }
 
@@ -183,21 +231,30 @@ export async function saveOffline() {
 export async function removeOffline() {
   if (!supported()) return;
   clearTimeout(refreshTimer);
+  refreshAgain = false;
   running?.abort();
+  const deleteCopy = () =>
+    Promise.all([caches.delete(DATA_CACHE), caches.delete(APP_CACHE)]);
+  // Now, because another tab's refresh can hold the lock for a while, and again
+  // under the lock in case that refresh was already writing.
+  await deleteCopy();
   await exclusively(async () => {
-    await caches.delete(APP_CACHE);
-    await caches.delete(DATA_CACHE);
+    await deleteCopy();
     const registration = await navigator.serviceWorker.getRegistration("/");
     await registration?.unregister();
   });
-  update({ savedAt: null, hasLineups: false, signInNeeded: false, error: "" });
+  forgetCopy();
 }
 
 /** Refreshes an existing copy shortly after a change, folding quick edits together. */
 export function refreshSoon() {
-  if (!state.savedAt) return;
+  if (!state.savedAt && !running) return;
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => void run(false), 2000);
+  refreshTimer = setTimeout(() => {
+    // A refresh already under way may have read the data before this change.
+    if (running) refreshAgain = true;
+    else void run(false);
+  }, REFRESH_DELAY);
 }
 
 /** Loads the saved state and keeps the copy fresh while the app is open. */
