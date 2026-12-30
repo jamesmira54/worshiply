@@ -29,6 +29,6 @@ Items 1-11 shipped before the Blueprint was adopted.
 - [x] 16. **Reference video** - optional YouTube link on each song so team members can hear the original before rehearsal
 - [x] 17. **Lyrics presenter** - two-window slide show of a song's or a Sunday lineup's lyrics (chords removed, one slide per section) for the projector, with a control window for the operator
 - [x] 18. **Bible verse presenter** - look up and project Bible passages from a bundled public-domain translation (KJV), using the same control/audience windows as the lyrics presenter
-- [ ] 20. **Offline mode** - save every song, lineup, and the Bible on a device so a service can be viewed and presented without internet; editing stays online-only
+- [x] 20. **Offline mode** - save every song, lineup, and the Bible on a device so a service can be viewed and presented without internet; editing stays online-only
 
 Item 15 was added after 12-14 and is built first. Build order follows list order, not ID.
