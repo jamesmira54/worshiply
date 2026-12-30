@@ -33,6 +33,7 @@ async function answer(url: string) {
   const script = `/_next/static/page${url.replaceAll("/", "_")}.js`;
   return new Response(`<script src="${script}"></script><script src="/_next/static/shared.js"></script>`);
 }
+const channels = new Set<{ onmessage?: () => void }>();
 let queue: Promise<unknown> = Promise.resolve();
 const fakes = {
   window: globalThis,
@@ -49,6 +50,21 @@ const fakes = {
     },
   },
   fetch: answer,
+  document: { addEventListener() {}, removeEventListener() {}, visibilityState: "visible" },
+  addEventListener() {},
+  removeEventListener() {},
+  BroadcastChannel: class {
+    onmessage?: () => void;
+    constructor() {
+      channels.add(this);
+    }
+    postMessage() {
+      for (const other of channels) if (other !== this) other.onmessage?.();
+    }
+    close() {
+      channels.delete(this);
+    }
+  },
 };
 for (const [key, value] of Object.entries(fakes))
   Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
@@ -136,6 +152,30 @@ test("a refresh does not bring back a copy another tab removed", async () => {
   await refresh;
   assert.equal(stores.has("worshiply-data"), false);
   assert.equal(store.getOfflineState().savedAt, null);
+});
+
+test("a first save stops, and leaves nothing behind, when another tab signs out", async () => {
+  const store = await load();
+  await store.removeOffline();
+  const stop = store.startOffline();
+  try {
+    // One of the last requests, so the save has already written most files.
+    const release = holdRequest("/bible/kjv/1.json");
+    const save = store.saveOffline();
+    await settle();
+    assert.ok(stores.get("worshiply-app")?.size);
+    // The other tab sends its message, deletes the copy, and is closed.
+    new BroadcastChannel("worshiply-offline").postMessage("removed");
+    stores.clear();
+    release();
+    await save;
+    assert.equal(stores.size, 0);
+    assert.equal(store.getOfflineState().savedAt, null);
+    assert.equal(store.getOfflineState().progress, null);
+    assert.equal(store.getOfflineState().error, "");
+  } finally {
+    stop();
+  }
 });
 
 test("reaching the server again still says the page shows the copy", async () => {

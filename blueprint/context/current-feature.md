@@ -17,6 +17,7 @@ a very weak connection.
 - **Read-only offline use:** library search and filters, song pages, transpose,
   Perform, Present with the projector window, lineups, and Bible lookup.
 - **Weak connections:** switch to the saved copy after 4 seconds without an answer.
+  Anything the copy lacks keeps waiting for the server.
 - **Automatic refresh** when opened online, on reconnect, and after an edit. A
   failed refresh or an expired sign-in keeps the previous copy.
 - **Notice** when the saved copy is in use, with its date.
@@ -44,6 +45,8 @@ One review after all steps (`stepReview: feature`), no checkpoint commits.
 - [x] 5. **Docs.** Done when the README has a "before the service" checklist.
 - [x] 6. **Repair review findings F-11 to F-16.** Done when each reported scenario
   passes in Chrome and the save, refresh, and service worker logic has unit tests.
+- [x] 7. **Repair review findings F-17 to F-19.** Done when each reported scenario
+  passes in Chrome and reads and sign-out during a first save have unit tests.
 
 ## Files / areas
 
@@ -62,8 +65,8 @@ One review after all steps (`stepReview: feature`), no checkpoint commits.
 
 ## Testing
 
-- Unit tests in `tests/offline.test.ts`, `tests/offline-store.test.ts`, and
-  `tests/service-worker.test.ts`; the snapshot access rule in `npm run test:api`.
+- Unit tests in `tests/offline.test.ts`, `tests/offline-store.test.ts`,
+  `tests/api-reads.test.ts`, and `tests/service-worker.test.ts`; the snapshot access rule in `npm run test:api`.
 - Chrome against a production build with the network up, cut, and stalled.
 - Not yet run: iPhone or iPad, and the live site.
 

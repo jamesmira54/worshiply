@@ -9,6 +9,8 @@ import {
 
 const PATIENCE = 4000;
 const SHORT_PATIENCE = 1000;
+// How long a read the saved copy cannot answer keeps waiting for the server.
+const LAST_PATIENCE = 30000;
 // Whether the last read went unanswered; undefined before the first one.
 let unanswered: boolean | undefined;
 
@@ -57,12 +59,33 @@ async function read(url: string, init?: RequestInit): Promise<Reply> {
   unanswered = true;
   const snapshot = await readSnapshot();
   init?.signal?.throwIfAborted();
-  if (snapshot) {
-    showingCopy();
+  if (!snapshot) return network;
+  let explanation: unknown;
+  try {
     const data = answerOffline(snapshot, url);
-    if (data !== undefined) return { ok: true, data: data as Reply["data"] };
+    if (data !== undefined) {
+      showingCopy();
+      return { ok: true, data: data as Reply["data"] };
+    }
+  } catch (error) {
+    explanation = error;
   }
-  return network;
+  // Not in the copy, but the server's answer may still be on its way.
+  let lastTimer: ReturnType<typeof setTimeout> | undefined;
+  const giveUp = new Promise<never>((_, reject) => {
+    lastTimer = setTimeout(() => reject(new TypeError("No answer")), LAST_PATIENCE);
+  });
+  try {
+    const late = await Promise.race([network, giveUp]);
+    serverReached();
+    return late;
+  } catch (error) {
+    init?.signal?.throwIfAborted();
+    showingCopy();
+    throw explanation ?? error;
+  } finally {
+    clearTimeout(lastTimer);
+  }
 }
 
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {

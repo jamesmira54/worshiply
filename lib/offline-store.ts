@@ -45,6 +45,8 @@ export const INITIAL_STATE: OfflineState = {
 let state = INITIAL_STATE;
 let running: AbortController | null = null;
 let refreshAgain = false;
+// Tells other tabs that the copy was removed, so a save under way there stops.
+let removals: BroadcastChannel | undefined;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
@@ -98,6 +100,9 @@ export function enterOfflinePage() {
 function forgetCopy() {
   update({ savedAt: null, hasLineups: false, signInNeeded: false, error: "" });
 }
+
+const deleteCopy = () =>
+  Promise.all([caches.delete(DATA_CACHE), caches.delete(APP_CACHE)]);
 
 async function isSaved() {
   return !!(await caches.match(OFFLINE_PAGE, { cacheName: APP_CACHE }));
@@ -201,8 +206,19 @@ async function run(firstSave: boolean) {
   update({ progress: { done: 0, total: 0 }, error: "" });
   try {
     await exclusively(async () => {
-      if (firstSave || (await isSaved())) await saveCopy(controller.signal);
-      else forgetCopy();
+      try {
+        if (firstSave || (await isSaved())) await saveCopy(controller.signal);
+        else forgetCopy();
+        controller.signal.throwIfAborted();
+      } catch (error) {
+        // The copy was removed here or in another tab. Whatever this save wrote
+        // goes too, even if the tab that removed it has since closed.
+        if (controller.signal.aborted) {
+          await deleteCopy();
+          forgetCopy();
+        }
+        throw error;
+      }
     });
   } catch (error) {
     if (!controller.signal.aborted)
@@ -233,8 +249,7 @@ export async function removeOffline() {
   clearTimeout(refreshTimer);
   refreshAgain = false;
   running?.abort();
-  const deleteCopy = () =>
-    Promise.all([caches.delete(DATA_CACHE), caches.delete(APP_CACHE)]);
+  removals?.postMessage("removed");
   // Now, because another tab's refresh can hold the lock for a while, and again
   // under the lock in case that refresh was already writing.
   await deleteCopy();
@@ -277,9 +292,14 @@ export function startOffline() {
     });
     refreshIfOld();
   })().catch(() => {});
+  const channel = new BroadcastChannel("worshiply-offline");
+  channel.onmessage = () => running?.abort();
+  removals = channel;
   window.addEventListener("online", onOnline);
   document.addEventListener("visibilitychange", refreshIfOld);
   return () => {
+    channel.close();
+    if (removals === channel) removals = undefined;
     window.removeEventListener("online", onOnline);
     document.removeEventListener("visibilitychange", refreshIfOld);
   };
