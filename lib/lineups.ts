@@ -1,5 +1,5 @@
 import type { SongCategory } from "@/types/song";
-import type { Lineup, SlotKey } from "@/types/lineup";
+import { SLOT_KEYS, type Lineup, type SlotKey } from "@/types/lineup";
 
 export const SLOTS: { key: SlotKey; label: string; category: SongCategory | null }[] = [
   { key: "singspiration", label: "Singspiration", category: "Singspiration" },
@@ -14,6 +14,26 @@ export type LineupPlace = { id: string; sunday: string; slot: SlotKey };
 export function lineupSongHref(slug: string, place: LineupPlace) {
   const query = new URLSearchParams({ lineup: place.id, sunday: place.sunday, slot: place.slot });
   return `/songs/${encodeURIComponent(slug)}?${query}`;
+}
+
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Reads a song link's lineup query. Sunday and slot only matter with a lineup;
+ * anything malformed is dropped. */
+export function parseLineupQuery(query: {
+  lineup?: string;
+  sunday?: string;
+  slot?: string;
+}): { lineupId?: string; place?: LineupPlace } {
+  const { lineup, sunday, slot } = query;
+  if (!lineup || !UUID_PATTERN.test(lineup)) return {};
+  const valid = sunday && DATE_PATTERN.test(sunday) && SLOT_KEYS.includes(slot as SlotKey);
+  return {
+    lineupId: lineup,
+    place: valid ? { id: lineup, sunday, slot: slot as SlotKey } : undefined,
+  };
 }
 
 /** A Sunday's assigned songs in slot order, skipping empty and removed slots. */

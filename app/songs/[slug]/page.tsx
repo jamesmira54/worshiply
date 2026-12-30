@@ -1,8 +1,6 @@
 import { SongPage } from "@/components/SongPage";
-import { UUID_PATTERN } from "@/lib/server/validation";
-import { SLOT_KEYS, type SlotKey } from "@/types/lineup";
+import { parseLineupQuery } from "@/lib/lineups";
 
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const one = (value?: string | string[]) => (typeof value === "string" ? value : undefined);
 
 export default async function Page({
@@ -14,14 +12,10 @@ export default async function Page({
 }) {
   const { slug } = await params;
   const query = await searchParams;
-  const lineup = one(query.lineup);
-  const sunday = one(query.sunday);
-  const slot = one(query.slot);
-  const lineupId = lineup && UUID_PATTERN.test(lineup) ? lineup : undefined;
-  // Sunday and slot only matter with a lineup; anything malformed is dropped.
-  const place =
-    lineupId && sunday && DATE_PATTERN.test(sunday) && SLOT_KEYS.includes(slot as SlotKey)
-      ? { id: lineupId, sunday, slot: slot as SlotKey }
-      : undefined;
+  const { lineupId, place } = parseLineupQuery({
+    lineup: one(query.lineup),
+    sunday: one(query.sunday),
+    slot: one(query.slot),
+  });
   return <SongPage slug={slug} lineupId={lineupId} place={place} />;
 }

@@ -52,9 +52,15 @@ Next (see `build-plan.md`):
 - Bible verse presenter: look up a passage (for example "John 3:16-18") and
   project it during the sermon through the same control and audience windows,
   using a bundled public-domain translation (KJV) that works offline.
+<<<<<<< HEAD
+- Offline mode: prepare a device once, then view, perform, and present songs,
+  lineups, and Bible verses during a service without internet. The saved copy is
+  read-only and refreshes whenever the app is used online.
+=======
 - Song migration: the admin exports every song to one Excel (.xlsx) file and
   imports it in another environment. Songs already there (same title and artist)
   are skipped, never overwritten. Lineups and users are not included.
+>>>>>>> b7bcd425a6dfb2596ffec2ec0cac0c42ae6d26af
 
 ## 4. Data - What are we storing?
 

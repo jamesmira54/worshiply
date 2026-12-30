@@ -34,7 +34,8 @@ export function SongEditor({ slug }: { slug?: string }) {
     if (slug)
       api<{ song: Song; canEdit: boolean }>(
         `/api/songs/${encodeURIComponent(slug)}`,
-        { signal: controller.signal },
+        // The saved copy is read-only and may be out of date.
+        { signal: controller.signal, live: true },
       )
         .then((data) => {
           if (!data.canEdit) {

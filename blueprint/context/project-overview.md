@@ -1,6 +1,6 @@
 # Worshiply - Project Overview
 
-<!-- blueprint:source-hash 1b6a591910365c48f0673c15a29cdd4284419c141bb8f844bf54f4c3b0f6b782 -->
+<!-- blueprint:source-hash 4b84deed898e248cb7911f57cf281a4c9ab0eee34b1a556b99fa20ec0fedd6e0 -->
 
 > A web app where church worship teams write, transpose, share, print, and export chord sheets.
 
@@ -53,6 +53,7 @@ editor and view (2-3), with export (9-10).
 17. [x] **Lyrics presenter** - congregation-facing slide show of a song's or a Sunday lineup's lyrics: chords removed, one slide per section, a control window for the operator and an audience window on the projector. Nothing new is stored.
 18. [ ] **Bible verse presenter** - look up a passage (for example "John 3:16-18") from a bundled public-domain KJV and project it through the same control/audience windows. Works offline.
 19. [ ] **Song migration** - admin exports every song to one `.xlsx` file and imports it in another environment. Same title and artist is skipped, never overwritten. Lineups and users are not included.
+20. [ ] **Offline mode** - installable app with a read-only copy of all songs, lineups, and the Bible on each prepared device. Viewing, Perform, and Present work without internet; editing does not.
 
 Build order follows list order, not ID.
 

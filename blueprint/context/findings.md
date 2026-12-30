@@ -30,3 +30,19 @@
 **Why it matters:** The hint `<span id="reference-video-hint">` is a child of the wrapping `<label className="video-field">`. When the value is invalid, the input's accessible name becomes "Reference video Use a YouTube video link, like https://youtu.be/…" and `aria-describedby` then announces the same hint again as the description. This is a minor accessibility polish issue, not a functional defect.
 **Suggested fix:** Move the hint span out of the `<label>` (directly after it, inside the same grid cell), keeping `aria-invalid` and `aria-describedby` unchanged. No current requirement would be lost.
 **Resolution:**
+
+### F-23 [P3] open - A tab opened before the copy was saved in another tab does not refresh it after an edit
+
+**File:** lib/offline-store.ts:271
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** The spec promises an automatic refresh after an edit. `refreshSoon()` does nothing while the tab's own `savedAt` is empty, and tabs are told about a removal but not about a save. Confirmed in Chrome: with a song editor open in one tab, the copy was saved in a second tab and the song was then renamed in the first. Eight seconds later the server had the new title, the copy had the old one, no refresh had been requested, and the first tab still said "Save for offline". It needs two tabs. By reading, it corrects itself when the app is next opened or brought to the front online, once the copy is over a minute old.
+**Suggested fix:** Announce a finished save on the existing channel too, and have the handler read the saved state again as `startOffline()` does. No current requirement would be lost.
+**Resolution:**
+
+### F-24 [P3] open - A page whose reply stalls part-way stays on "Opening..." with no notice
+
+**File:** public/sw.js:22
+**Found:** 2026-12-30 by /audit independent (scope: current; lens: quality)
+**Why it matters:** `fromNetwork()` counts the server as answering when the reply's headers arrive, so the 4-second limit does not cover the rest of the page. Confirmed in Chrome on a device with a saved copy: when a song page's reply stopped part-way and its data was also stalled, the page still said "Opening your chord sheet..." after 20 seconds, with no notice. When the reply was cut part-way, the page also stayed incomplete. An in-app click whose reply stopped half-way did nothing for 9 seconds. Reloading recovers. The window is narrow because the compressed page is only about 2.7 KB; the partial replies were simulated and never seen on a real connection. Data reads are not affected, because they wait for the whole reply.
+**Suggested fix:** For pages and in-app navigation, read the whole body within the same time limit before answering, and treat a failed or slow body as no answer. This gives up progressive display of the page, which is small. No current requirement would be lost.
+**Resolution:**

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
   description:
     "Create, transpose, share, and print beautiful chord sheets for your worship team.",
-  icons: { icon: "/favicon.svg" },
+  icons: { icon: "/favicon.svg", apple: "/apple-icon.png" },
 };
 
 export default async function RootLayout({
