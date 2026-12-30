@@ -1,6 +1,6 @@
 # Worshiply - Project Overview
 
-<!-- blueprint:source-hash 543745404012a40ef3dd3216bbb0f1478ecfb8a5c8c888012f543a8f2ffd107e -->
+<!-- blueprint:source-hash 1b6a591910365c48f0673c15a29cdd4284419c141bb8f844bf54f4c3b0f6b782 -->
 
 > A web app where church worship teams write, transpose, share, print, and export chord sheets.
 
@@ -52,6 +52,7 @@ editor and view (2-3), with export (9-10).
 16. [x] **Reference video** - optional YouTube link on each song so a team member who doesn't know a song can watch the original before rehearsal.
 17. [x] **Lyrics presenter** - congregation-facing slide show of a song's or a Sunday lineup's lyrics: chords removed, one slide per section, a control window for the operator and an audience window on the projector. Nothing new is stored.
 18. [ ] **Bible verse presenter** - look up a passage (for example "John 3:16-18") from a bundled public-domain KJV and project it through the same control/audience windows. Works offline.
+19. [ ] **Song migration** - admin exports every song to one `.xlsx` file and imports it in another environment. Same title and artist is skipped, never overwritten. Lineups and users are not included.
 
 Build order follows list order, not ID.
 
@@ -122,6 +123,7 @@ Stored columns (indexed on `updated_at DESC` and `original_key`):
 - **React 19 + TypeScript (strict)** - client components for interactive screens
 - **Tailwind CSS 4** - `@theme` tokens plus semantic classes in `app/globals.css`
 - **libSQL (`@libsql/client`)** - local SQLite at `data/worshiply.db`, or Turso in production
+- **write-excel-file / read-excel-file** - song migration files, loaded in the browser on demand
 - **jsPDF / docx** - PDF and Word export; **Noto Sans** fonts embedded
 - **lucide-react** - icons
 - **npm**, Node test runner via `tsx --test`
